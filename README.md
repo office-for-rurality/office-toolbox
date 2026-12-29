@@ -1,47 +1,72 @@
-# office-toolbox
+# Office Toolbox
 
-Outils en ligne de commande pour les nuages de points et la profondeur relative.
-Chaque commande distingue l’entrée, le traitement et la sortie. Les dossiers de
-destination sont créés automatiquement. Pour remplacer un fichier, ajouter
-`--force`. Les options sont détaillées avec `--help`.
+Office Toolbox is a collection of practical command-line tools maintained by Office for Rurality. The repository is evolving, and tools and documentation may change as the work develops.
+
+## Contents
+
+1. **3DTK Scan Converter** — converts 3DTK `.3d` scans to PLY, LAS, or E57.
+2. **Depth Estimation** — creates relative-depth images and video from image, video, or camera input.
+
+## Common structure
+
+Each tool follows the same simple workflow:
+
+- **Input** identifies the source files, folder, stream, or device.
+- **Parameters** select the operation and its options.
+- **Output** identifies the destination and file format.
+
+Run a tool with `--help` to see its available options.
 
 ## Installation
 
-Avec Python 3.11 ou 3.12 sur macOS ou Linux, depuis la racine du dépôt :
+Use Python 3.12. From the repository directory, create and activate a virtual environment, then install the dependencies from `requirements.txt`:
 
 ```sh
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Pour la conversion seule, NumPy suffit au PLY. Ajouter laspy pour LAS ou pye57 pour E57.
+## 1. 3DTK Scan Converter
 
-## Profondeur relative
+`convert_3dtk.py` converts a folder of 3DTK `.3d` scan files into one point-cloud file per scan. Input coordinates are expected in centimeters. A matching `.frames` file may be supplied alongside a scan. Intensity values are optional, but when present they should be provided for every point.
 
-```sh
-python depth-estimation.py --input paysage.jpg --mode image --gradient lime --output relief.png
-python depth-estimation.py --input chemin.mp4 --mode video --gradient inferno --output relief.mp4
-python depth-estimation.py --input 0 --mode video --mirror --preview
-```
-
-- **Entrée** — Une image, un fichier vidéo, une URL de flux compatible avec OpenCV ou un indice de caméra (0 par défaut dans les exemples).
-- **Traitement** — Au premier lancement, le script télécharge Depth Anything V2 Small. Il utilise CUDA, puis MPS ou le processeur selon la disponibilité. Chaque image est normalisée séparément. Les couleurs peuvent donc varier entre deux images et ne donnent aucune distance en mètres.
-- **Sortie** — PNG, JPG ou MP4 sans son. La cadence du MP4 reprend celle de la source, avec un repli à 30 images/s. Utiliser `--fps 25` pour la fixer. La vitesse d’inférence peut limiter la cadence réelle d’une caméra.
-
-Les palettes disponibles sont `inferno` (par défaut), `bw` (noir et blanc),
-`lime` (vert forêt à jaune citron), `viridis`, `magma`, `plasma` et `turbo`.
-
-Combiner `--preview` et `--output` pour surveiller un enregistrement.
-Tab alterne entre original et profondeur sans modifier le fichier enregistré.
-Q ou Échap termine la capture. Sans aperçu, utiliser Ctrl+C pour arrêter un flux continu.
-
-## Conversion 3DTK
+Example:
 
 ```sh
 python convert_3dtk.py --input scans --format ply --output exports
 ```
 
-- **Entrée** — Un dossier de fichiers `.3d` contenant X Y Z en centimètres, avec une quatrième colonne facultative d’intensité sur tous les points.
-- **Traitement** — Le script applique la dernière matrice du fichier `.frames` homonyme si présent (lecture par lignes, translation en dernière colonne), puis convertit les axes en mètres selon `(Z, -X, Y) / 100`.
-- **Sortie** — Un fichier par scan au format `ply`, `las` ou `e57`. En LAS, les coordonnées sont arrondies au millimètre et les intensités ramenées à des entiers entre 0 et 65535.
+Parameters:
+
+- `--input` — folder containing `.3d` files.
+- `--format` — output format: `ply`, `las`, or `e57`.
+- `--output` — destination folder, created when needed.
+- `--force` — allow existing output files to be replaced.
+
+The converter expects readable numeric point data with at least three values per point. LAS and E57 output require their respective packages, which are listed in `requirements.txt`. Output coordinates are in meters. LAS intensity values are stored as integers in the supported 16-bit range.
+
+## 2. Depth Estimation
+
+`depth-estimation.py` estimates relative depth for an image or a video source. It can save a colorized result and optionally show a live preview. The model weights may be downloaded the first time the tool runs. Depth values are relative and do not represent measured distance.
+
+Examples:
+
+```sh
+python depth-estimation.py --input photo.jpg --mode image --gradient lime --output depth.png
+python depth-estimation.py --input video.mp4 --mode video --gradient inferno --output depth.mp4
+python depth-estimation.py --input 0 --mode video --preview
+```
+
+Parameters:
+
+- `--input` — image path, video path, compatible stream URL, or camera index.
+- `--mode` — `image` or `video`.
+- `--gradient` — `bw`, `inferno`, `lime`, `viridis`, `magma`, `plasma`, or `turbo`.
+- `--output` — PNG/JPG for image mode or MP4 for video mode.
+- `--preview` — display the result. Tab switches between the original and depth view; Q or Escape exits.
+- `--mirror` — flip frames horizontally.
+- `--fps` — set the output MP4 frame rate.
+- `--force` — allow an existing output file to be replaced.
+
+Video output is silent. When the source frame rate is unavailable, the tool uses 30 frames per second unless `--fps` is set. Camera processing speed depends on the available hardware and model inference rate.
